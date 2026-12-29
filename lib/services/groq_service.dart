@@ -58,22 +58,28 @@ class GroqService {
   Future<GroqExtractionResult> extractTasks({
     required String apiKey,
     required String model,
-    required List<Uint8List> imageBytesList,
+    List<Uint8List> imageBytesList = const [],
+    String? textInput,
     String? userHint,
   }) async {
     if (apiKey.trim().isEmpty) {
       throw Exception('GROQ_API_KEY is not configured. Add it in Settings first.');
     }
+    final cleanedText = textInput?.trim() ?? '';
+    final cleanedHint = userHint?.trim() ?? '';
+    if (imageBytesList.isEmpty && cleanedText.isEmpty) {
+      throw Exception('Add at least one image or paste some text to extract tasks.');
+    }
     final today = todayDateString();
 
     final systemPrompt = [
       'You are a precise task-extraction assistant.',
-      'Analyze the uploaded image(s) for their actual context and extract every distinct actionable task.',
+      'Analyze the provided image(s) and/or text description for their actual context and extract every distinct actionable task.',
       'Set `scope` accurately for each task:',
       '- "daily": ONLY for repeating daily habits/routines (e.g. Daily workout, Read 20 pages, Solve 2 DSA problems).',
       '- "today": ONLY for one-off items clearly meant for today.',
       '- "list": for separate project collections, roadmaps, Priority Matrix items, assignments, or multi-item lists (default when unsure).',
-      'Group related items under a clear, short `group` heading matching the image structure:',
+      'Group related items under a clear, short `group` heading matching the content structure:',
       '- e.g. 7 ML projects -> group: "ML Projects".',
       '- e.g. Priority Matrix -> "Urgent & Important", "Not Urgent & Important", "Urgent & Unimportant", "Not Urgent & Unimportant".',
       '- NEVER invent missing due dates, times, or details; use null when absent.',
@@ -82,19 +88,40 @@ class GroqService {
       'Today is $today.',
     ].join('\n');
 
-    final userContent = <Map<String, dynamic>>[
-      {
-        'type': 'text',
-        'text': (userHint != null && userHint.trim().isNotEmpty)
-            ? 'Extract grouped actionable tasks. Note: ${userHint.trim()}'
-            : 'Extract all grouped actionable tasks from the image(s).',
-      },
-      for (final bytes in imageBytesList)
-        {
-          'type': 'image_url',
-          'image_url': {'url': 'data:image/jpeg;base64,${base64Encode(bytes)}'},
-        },
-    ];
+    final promptBuffer = StringBuffer();
+    if (imageBytesList.isNotEmpty && cleanedText.isNotEmpty) {
+      promptBuffer.writeln(
+        'Extract all grouped actionable tasks from the image(s) and the description below.',
+      );
+      promptBuffer.writeln();
+      promptBuffer.writeln('Description:');
+      promptBuffer.writeln(cleanedText);
+    } else if (cleanedText.isNotEmpty) {
+      promptBuffer.writeln(
+        'Extract all grouped actionable tasks from the text/description below.',
+      );
+      promptBuffer.writeln();
+      promptBuffer.writeln(cleanedText);
+    } else {
+      promptBuffer.writeln('Extract all grouped actionable tasks from the image(s).');
+    }
+    if (cleanedHint.isNotEmpty) {
+      promptBuffer.writeln();
+      promptBuffer.write('Note: $cleanedHint');
+    }
+
+    final Object userContent = imageBytesList.isEmpty
+        ? promptBuffer.toString()
+        : <Map<String, dynamic>>[
+            {'type': 'text', 'text': promptBuffer.toString()},
+            for (final bytes in imageBytesList)
+              {
+                'type': 'image_url',
+                'image_url': {
+                  'url': 'data:image/jpeg;base64,${base64Encode(bytes)}',
+                },
+              },
+          ];
 
     final schema = {
       'name': 'task_extraction',

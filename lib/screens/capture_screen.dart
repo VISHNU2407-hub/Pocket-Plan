@@ -26,6 +26,7 @@ class CaptureScreen extends StatefulWidget {
 class _CaptureScreenState extends State<CaptureScreen> {
   final _picker = ImagePicker();
   final _groq = GroqService();
+  final _textCtrl = TextEditingController();
   final _hintCtrl = TextEditingController();
 
   final List<Uint8List> _images = [];
@@ -34,8 +35,11 @@ class _CaptureScreenState extends State<CaptureScreen> {
   String? _error;
   bool _extracting = false;
 
+  bool get _hasInput => _images.isNotEmpty || _textCtrl.text.trim().isNotEmpty;
+
   @override
   void dispose() {
+    _textCtrl.dispose();
     _hintCtrl.dispose();
     super.dispose();
   }
@@ -61,7 +65,8 @@ class _CaptureScreenState extends State<CaptureScreen> {
   }
 
   Future<void> _extract() async {
-    if (_images.isEmpty) return;
+    if (!_hasInput) return;
+    FocusScope.of(context).unfocus();
     setState(() {
       _extracting = true;
       _error = null;
@@ -73,6 +78,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
         apiKey: widget.apiKey,
         model: widget.model,
         imageBytesList: _images,
+        textInput: _textCtrl.text,
         userHint: _hintCtrl.text,
       );
       setState(() {
@@ -92,6 +98,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
       _groups = [];
       _summary = null;
       _error = null;
+      _textCtrl.clear();
       _hintCtrl.clear();
     });
   }
@@ -160,7 +167,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
     );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('AI Capture')),
+      appBar: AppBar(title: const Text('Create Tasks with AI')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -168,7 +175,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
             onTap: _images.length >= 3 ? null : _pickImages,
             borderRadius: BorderRadius.circular(20),
             child: Container(
-              padding: const EdgeInsets.all(28),
+              padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
@@ -184,12 +191,12 @@ class _CaptureScreenState extends State<CaptureScreen> {
                 children: [
                   Icon(
                     Icons.add_photo_alternate_outlined,
-                    size: 40,
+                    size: 36,
                     color: Theme.of(context).colorScheme.primary,
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'Select up to 3 images',
+                    'Add Images (optional, up to 3)',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 4),
@@ -242,13 +249,43 @@ class _CaptureScreenState extends State<CaptureScreen> {
                 ),
               ),
             ),
+          ],
+          const SizedBox(height: 14),
+          TextField(
+            controller: _textCtrl,
+            minLines: 4,
+            maxLines: 8,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: 'Paste text or description (optional)',
+              hintText:
+                  'Paste assignment details, WhatsApp message, syllabus, or list of tasks...',
+              alignLabelWithHint: true,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              suffixIcon: _textCtrl.text.isNotEmpty
+                  ? IconButton(
+                      tooltip: 'Clear text',
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _textCtrl.clear();
+                        setState(() {});
+                      },
+                    )
+                  : null,
+            ),
+          ),
+          if (_hasInput) ...[
             const SizedBox(height: 12),
             TextField(
               controller: _hintCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Optional note',
-                hintText: 'e.g. Daily routine or ML Projects',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: 'Optional instruction',
+                hintText: 'e.g. Put all in ML Projects or mark as Daily',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -261,7 +298,15 @@ class _CaptureScreenState extends State<CaptureScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.auto_awesome),
-              label: Text(_extracting ? 'Extracting...' : 'Extract Tasks'),
+              label: Text(
+                _extracting
+                    ? 'Creating tasks...'
+                    : _images.isNotEmpty && _textCtrl.text.trim().isNotEmpty
+                        ? 'Extract Tasks from Image & Text'
+                        : _images.isNotEmpty
+                            ? 'Extract Tasks from Image(s)'
+                            : 'Extract Tasks from Text',
+              ),
             ),
           ],
           if (_error != null) ...[
